@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Is winter disappearing from our lakes?</title>
+<style>
+  :root { --ink:#1c2733; --soft:#586474; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:#fff; color:var(--ink); font-family:"Segoe UI",Arial,Helvetica,sans-serif; height:100vh; display:flex; flex-direction:column; overflow:hidden; }
+  header { padding:10px 22px 0; }
+  h1 { font-size:23px; margin:0; display:inline; }
+  .sub { color:var(--soft); font-size:14px; margin-left:12px; }
+  .bar { display:flex; flex-wrap:wrap; gap:8px 14px; align-items:center; margin-top:8px; font-size:13px; }
+  .bar label, .soft { color:var(--soft); }
+  select, button { font:inherit; color:var(--ink); background:#fff; border:1px solid #a9b2be; border-radius:5px; padding:4px 8px; }
+  select { width:220px; }
+  button { cursor:pointer; }
+  button:hover { background:#f0f3f7; }
+  button.on { background:var(--ink); color:#fff; border-color:var(--ink); }
+  select:focus-visible, button:focus-visible, input:focus-visible { outline:3px solid #8db8ee; }
+  #play { width:62px; }
+  input[type=range] { width:190px; accent-color:var(--ink); }
+  #span { font-weight:700; font-size:16px; width:104px; }
+  .group { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  #chart { flex:1; min-height:0; width:100%; padding:2px 10px 4px; }
+  text { font-family:inherit; fill:var(--ink); }
+  .halo { paint-order:stroke; stroke:#fff; stroke-width:3.5px; stroke-linejoin:round; }
+  #tip { position:fixed; pointer-events:none; display:none; background:#fff; border:1px solid #8b95a3; border-radius:6px; box-shadow:0 3px 12px #0003; padding:9px 12px; font-size:13px; line-height:1.5; max-width:330px; white-space:pre-line; }
+  #tip b { font-size:14.5px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Is winter disappearing from our lakes?</h1><span class="sub" id="sub"></span>
+  <div class="bar">
+    <span class="group"><label for="lake">Lake</label><select id="lake"></select></span>
+    <span class="group"><button id="play">Play</button><label for="year">10 winters:</label><input type="range" id="year"><span id="span"></span></span>
+    <span class="group" id="stories"><span class="soft">What to look for:</span></span>
+  </div>
+</header>
+<svg id="chart" viewBox="0 0 1400 690" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Three linked views of when lakes freeze and thaw"></svg>
+<div id="tip"></div>
+<script>
+const DATA = /*DATA*/;
+const L = DATA.lakes, WINTERS = DATA.winters, N = WINTERS.length, WINDOW = 10;
+const ICE = "#2a72c8", LOST = "#e58a45", MORE = "#0c3f7d", INK = "#1c2733", SOFT = "#586474", GRID = "#e3e7ec";
+const NS = "http://www.w3.org/2000/svg", $ = id => document.getElementById(id), chart = $("chart"), tip = $("tip");
+
+function el(parent, tag, attrs = {}, text) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (text !== undefined) e.textContent = text;
+  parent.appendChild(e);
+  return e;
+}
+const title = (x, y, t) => el(chart, "text", { x, y, "font-size": 16, "font-weight": 700 }, t);
+const note = (x, y, t, more = {}) => el(chart, "text", { x, y, "font-size": 12.5, style: "fill:" + SOFT, ...more }, t);
+const mean = a => a.length ? a.reduce((s, v) => s + v, 0) / a.length : null;
+const MONTHS = [["Oct", 0], ["Nov", 31], ["Dec", 61], ["Jan", 92], ["Feb", 123], ["Mar", 151], ["Apr", 182], ["May", 212], ["Jun", 243]], END = 273;   
+const date = day => new Date(Date.UTC(2001, 9, 1 + Math.round(day))).toLocaleDateString("en-IE", { day: "numeric", month: "long", timeZone: "UTC" });
+const winter = n => WINTERS[n] + "–" + String((WINTERS[n] + 1) % 100).padStart(2, "0");
+const days = n => Math.abs(Math.round(n)) + (Math.abs(Math.round(n)) === 1 ? " day" : " days");
+
+function average(lake, end) {
+  const known = lake.w.slice(end - WINDOW + 1, end + 1).filter(v => v !== null), ice = known.filter(v => v !== 0);
+  if (known.length < 5) return null;
+  return { known: known.length, free: known.length - ice.length, freeze: mean(ice.map(v => v[0])), thaw: mean(ice.map(v => v[1])), ice: mean(known.map(v => v ? v[2] : 0)) };
+}
+const AVG = L.map(k => WINTERS.map((_, e) => e < WINDOW - 1 ? null : average(k, e)));
+const state = { lake: 0, end: N - 1, story: null };
+
+const V1 = { x: 176, w: 500, top: 82, h: 584, gap: 17 };
+const x1 = d => V1.x + V1.w * d / END, rowH = (V1.h - V1.gap * DATA.countries.length) / L.length;
+title(24, 20, "1  When is each lake frozen?");
+note(262, 20, "One row is one lake. Bars run from the freeze date to the thaw date, longest first.");
+const headline = el(chart, "text", { x: 24, y: 43, "font-size": 14.5, "font-weight": 600 });
+note(V1.x + V1.w + 22, 70, "Winters with no ice");
+MONTHS.forEach(([m, d]) => { el(chart, "line", { x1: x1(d), x2: x1(d), y1: V1.top - 4, y2: V1.top + V1.h, stroke: GRID }); note(x1(d) + 3, 70, m); });
+const rowsG = el(chart, "g"), rowY = [];
+let y = V1.top - 4, last = -1;
+L.forEach((k, i) => {
+  if (k.country !== last) { y += V1.gap; last = k.country; el(chart, "text", { x: 24, y: y + 8, "font-size": 13, "font-weight": 700 }, DATA.countries[last]); }
+  rowY.push(y); y += rowH;
+});
+const rowBars = L.map((k, i) => {
+  const at = { y: rowY[i] + .8, height: rowH - 1.6 };
+  el(rowsG, "rect", { ...at, x: x1(k.base[0]), width: x1(k.base[1]) - x1(k.base[0]), fill: LOST });         
+  return { more: el(rowsG, "rect", { ...at, fill: MORE }), ice: el(rowsG, "rect", { ...at, fill: ICE }), free: el(rowsG, "g"), none: el(rowsG, "text", { x: V1.x + V1.w + 22, y: rowY[i] + rowH - 1.4, "font-size": 9.5, style: "fill:" + SOFT }) };
+});
+const rowBox = el(chart, "rect", { x: V1.x - 2, width: V1.w + 4, height: rowH + 1, fill: "none", stroke: INK, "stroke-width": 1.8 });
+const rowName = el(chart, "text", { x: V1.x - 7, "font-size": 12.5, "font-weight": 700, "text-anchor": "end", class: "halo" });
+const hoverBox = el(chart, "rect", { x: V1.x - 2, width: V1.w + 4, height: rowH + 1, fill: "none", stroke: INK, "stroke-width": 1, visibility: "hidden" });
+
+function drawRows() {
+  L.forEach((k, i) => {
+    const a = AVG[i][state.end], b = rowBars[i];
+    b.free.replaceChildren(); b.none.textContent = a ? "" : "too few records";
+    const has = a && a.freeze != null, from = has ? a.freeze : 0, to = has ? a.thaw : 0;
+    b.more.setAttribute("x", x1(from)); b.more.setAttribute("width", has ? x1(to) - x1(from) : 0);                
+    const s = Math.max(from, k.base[0]), e = Math.min(to, k.base[1]);
+    b.ice.setAttribute("x", x1(s)); b.ice.setAttribute("width", has ? Math.max(0, x1(e) - x1(s)) : 0);
+    rowsG.children[i * 5].setAttribute("opacity", a ? 1 : .25);
+    if (a) for (let n = 0; n < a.free; n++) el(b.free, "circle", { cx: V1.x + V1.w + 27 + n * 9.5, cy: rowY[i] + rowH / 2, r: 3.4, fill: LOST });
+  });
+  const all = L.map((k, i) => [k, AVG[i][state.end]]).filter(([, a]) => a), frozen = all.filter(([, a]) => a.freeze != null);
+  const later = mean(frozen.map(([k, a]) => a.freeze - k.base[0])), earlier = mean(frozen.map(([k, a]) => k.base[1] - a.thaw)), fewer = all.filter(([k, a]) => a.ice < k.base[2]).length;
+  headline.textContent = `On average, lakes froze ${days(later)} ${later >= 0 ? "later" : "earlier"} and thawed ${days(earlier)} ${earlier >= 0 ? "earlier" : "later"} than in 1950–79. ${fewer} of ${all.length} lakes had less ice.`;
+  rowBox.setAttribute("y", rowY[state.lake] - .5); rowName.setAttribute("y", rowY[state.lake] + rowH / 2 + 4.5); rowName.textContent = L[state.lake].name;
+}
+
+const X = 868, WID = 512, step = WID / N, xw = n => X + n * step;
+const V2 = { top: 74, h: 220 }, V3 = { top: 398, h: 224, max: 55, min: -105 };
+const y2 = d => V2.top + V2.h * d / END, y3 = v => V3.top + V3.h * (V3.max - Math.max(V3.min, Math.min(V3.max, v))) / (V3.max - V3.min);
+const windows = [[V2.top - 6, V2.h + 12], [V3.top - 6, V3.h + 12]].map(([y, height]) => el(chart, "rect", { y, height, width: step * WINDOW, fill: "#edf0f4", stroke: "#7c8797" }));
+
+title(836, 20, "2  One lake, every winter");
+const lakeLine = note(1034, 20, ""), lakeSum = el(chart, "text", { x: 836, y: 43, "font-size": 13.5, "font-weight": 600 });
+MONTHS.filter((_, n) => n % 2 === 0).forEach(([m, d]) => { el(chart, "line", { x1: X, x2: X + WID, y1: y2(d), y2: y2(d), stroke: GRID }); note(X - 7, y2(d) + 4, m, { "text-anchor": "end" }); });
+const one = el(chart, "g");
+function drawLake() {
+  const k = L[state.lake], a = AVG[state.lake][state.end], free = k.w.filter(v => v === 0).length, known = k.w.filter(v => v !== null).length;
+  lakeLine.textContent = `${k.name}, ${DATA.countries[k.country]}` + (k.depth ? `, average depth ${k.depth} m` : "");
+  lakeSum.textContent = a ? `Days of ice: ${Math.round(k.base[2])} in 1950–79, ${Math.round(a.ice)} in the grey box. Winters with no ice: ${free} of ${known}.` : `Days of ice: ${Math.round(k.base[2])} in 1950–79. Too few records in the grey box.`;
+  one.replaceChildren();
+  k.w.forEach((v, n) => {
+    const x = xw(n) + .5, width = step - 1;
+    if (v === null) return el(one, "circle", { cx: xw(n) + step / 2, cy: y2(END) - 3, r: 1.7, fill: "#9aa4b1" });
+    el(one, "rect", { x, width, y: y2(k.base[0]), height: y2(k.base[1]) - y2(k.base[0]), fill: LOST });
+    if (v === 0) return;
+    el(one, "rect", { x, width, y: y2(v[0]), height: y2(v[1]) - y2(v[0]), fill: MORE });
+    const s = Math.max(v[0], k.base[0]), e = Math.min(v[1], k.base[1]);
+    if (e > s) el(one, "rect", { x, width, y: y2(s), height: y2(e) - y2(s), fill: ICE });
+  });
+  dots.forEach((d, n) => d.setAttribute("visibility", k.w[n] === null ? "hidden" : "visible"));
+  dots.forEach((d, n) => k.w[n] !== null && d.setAttribute("cy", y3((k.w[n] ? k.w[n][2] : 0) - k.base[2])));
+}
+[1910, 1930, 1950, 1970, 1990, 2010].forEach(w => { note(xw(w - WINTERS[0]), V2.top + V2.h + 21, w); note(xw(w - WINTERS[0]), V3.top + V3.h + 21, w); });
+
+title(836, 344, "3  All lakes, every winter");
+note(836, 366, "Days of ice, compared with each lake’s 1950–79 average");
+[50, 0, -50, -100].forEach(v => { el(chart, "line", { x1: X, x2: X + WID, y1: y3(v), y2: y3(v), stroke: v ? GRID : "#737f8e" }); note(X - 7, y3(v) + 4, v > 0 ? "+" + v : v ? "−" + -v : "0", { "text-anchor": "end" }); });
+const cloud = el(chart, "g", { opacity: .5 }), yearly = WINTERS.map(() => []);
+L.forEach((k, i) => k.w.forEach((v, n) => {
+  if (v === null) return;
+  const diff = (v ? v[2] : 0) - k.base[2];
+  yearly[n].push(diff);
+  el(cloud, "circle", { cx: (xw(n) + 1.2 + (step - 2.4) * ((i * 37) % L.length) / (L.length - 1)).toFixed(1), cy: y3(diff).toFixed(1), r: 1.7, fill: diff < 0 ? LOST : ICE });
+}));
+const smooth = WINTERS.map((_, n) => n < WINDOW - 1 ? null : mean(yearly.slice(n - WINDOW + 1, n + 1).map(mean)));                 
+const line = smooth.map((v, n) => v == null ? "" : (n === WINDOW - 1 ? "M" : "L") + (xw(n) + step / 2).toFixed(1) + " " + y3(v).toFixed(1)).join("");
+el(chart, "path", { d: line, fill: "none", stroke: "#fff", "stroke-width": 7 }); el(chart, "path", { d: line, fill: "none", stroke: INK, "stroke-width": 3 });
+const dots = WINTERS.map((_, n) => el(chart, "circle", { cx: xw(n) + step / 2, r: 3, fill: "none", stroke: INK, "stroke-width": 1.4 }));
+const point = el(chart, "circle", { r: 6, fill: INK, stroke: "#fff", "stroke-width": 2 }), pointText = el(chart, "text", { "font-size": 14, "font-weight": 700, "text-anchor": "end", class: "halo" });
+note(1036, 344, "One dot is one lake in one winter.");
+el(chart, "circle", { cx: 1270, cy: 340, r: 3.6, fill: "none", stroke: INK, "stroke-width": 1.4 }); note(1279, 344, "the lake in view 2");
+el(chart, "line", { x1: 1236, x2: 1258, y1: 362, y2: 362, stroke: INK, "stroke-width": 3 }); note(1264, 366, "average of 10 winters");
+
+[[836, ICE, "Ice"], [894, LOST, "Ice lost since 1950–79"], [1066, MORE, "More ice than in 1950–79"]].forEach(([x, c, t]) => { el(chart, "rect", { x, y: 651, width: 13, height: 13, fill: c }); el(chart, "text", { x: x + 19, y: 662, "font-size": 12.5 }, t); });
+note(1254, 662, "• no record");
+note(24, 685, "Data: Global Lake and River Ice Phenology Database (NSIDC). Lakes with records for at least 80% of these winters. 1910 means the winter 1910–11. In view 1, dates are averages of the winters with ice.", { "font-size": 11.5 });
+
+function update(only) {
+  $("year").value = state.end; $("span").textContent = `${WINTERS[state.end - WINDOW + 1]}–${WINTERS[state.end]}`; $("lake").value = state.lake;
+  windows.forEach(w => w.setAttribute("x", xw(state.end - WINDOW + 1)));
+  const v = smooth[state.end], x = xw(state.end) + step / 2;
+  point.setAttribute("cx", x); point.setAttribute("cy", y3(v)); pointText.setAttribute("x", x + (state.end > 14 ? 4 : 84)); pointText.setAttribute("y", y3(v) - 13); pointText.textContent = (v < 0 ? "−" : "+") + days(v);
+  document.querySelectorAll("#stories button").forEach((b, n) => b.className = state.story === n ? "on" : "");
+  drawRows(); drawLake();
+}
+const pick = i => { state.lake = i; state.story = null; update(); };
+$("sub").textContent = `Freeze and thaw dates of ${L.length} lakes in four countries: ${DATA.rows.toLocaleString("en")} winters, 1910 to 2019.`;
+DATA.countries.forEach((c, n) => { const g = document.createElement("optgroup"); g.label = c; L.forEach((k, i) => k.country === n && g.append(new Option(k.name, i))); $("lake").append(g); });
+$("lake").onchange = e => pick(+e.target.value);
+
+let timer = null;
+function stop() { clearInterval(timer); timer = null; $("play").textContent = "Play"; }
+$("play").onclick = () => {
+  if (timer) return stop();
+  if (state.end === N - 1) { state.end = WINDOW - 1; update(); }
+  $("play").textContent = "Pause";
+  timer = setInterval(() => { state.end++; update(); if (state.end >= N - 1) stop(); }, 110);
+};
+Object.assign($("year"), { min: WINDOW - 1, max: N - 1 });
+$("year").setAttribute("aria-label", "Last of the 10 winters");
+$("year").oninput = e => { stop(); state.end = +e.target.value; state.story = null; update(); };
+
+const find = name => L.findIndex(k => k.name === name);
+[["Finland freezes later", "Kuivajarvi"], ["Lake George often stays open", "Lake George"], ["The Arctic loses ice too", "Jukkasjarvi"]].forEach(([t, name], n) => {
+  const b = document.createElement("button"); b.textContent = t; $("stories").append(b);
+  b.onclick = () => { stop(); Object.assign(state, { lake: find(name), end: N - 1, story: n }); update(); };
+});
+
+function show(e, head, text) {
+  tip.innerHTML = "<b></b>\n<span></span>"; tip.firstChild.textContent = head; tip.lastChild.textContent = text;
+  tip.style.display = "block";
+  tip.style.left = Math.min(innerWidth - tip.offsetWidth - 8, e.clientX + 16) + "px"; tip.style.top = Math.max(8, Math.min(innerHeight - tip.offsetHeight - 8, e.clientY + 14)) + "px";
+}
+function pointAt(e) {
+  const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(chart.getScreenCTM().inverse());
+  if (p.x > 20 && p.x < V1.x + V1.w + 125) { const i = rowY.findIndex(y => p.y >= y && p.y < y + rowH); return i < 0 ? null : { row: i }; }
+  const n = Math.floor((p.x - X) / step), inside = v => p.y > v.top - 6 && p.y < v.top + v.h + 6;
+  return n >= 0 && n < N && (inside(V2) || inside(V3)) ? { n, all: inside(V3) } : null;
+}
+const clear = () => { tip.style.display = "none"; hoverBox.setAttribute("visibility", "hidden"); chart.style.cursor = ""; };
+chart.onmousemove = e => {
+  const at = pointAt(e);
+  clear();
+  if (!at) return;
+  chart.style.cursor = "pointer";
+  if (at.row !== undefined) {
+    const k = L[at.row], a = AVG[at.row][state.end];
+    hoverBox.setAttribute("y", rowY[at.row] - .5); hoverBox.setAttribute("visibility", "visible");
+    show(e, `${k.name}, ${DATA.countries[k.country]}`, `1950–79: ${date(k.base[0])} to ${date(k.base[1])}, ${Math.round(k.base[2])} days of ice\n` + (a ? (a.freeze == null ? "Now: no ice in any winter" : `${$("span").textContent}: ${date(a.freeze)} to ${date(a.thaw)}, ${Math.round(a.ice)} days of ice`) + (a.free ? `\nWinters with no ice: ${a.free} of ${a.known}` : "") : "Too few records in these 10 winters"));
+  } else if (at.all) {
+    const d = yearly[at.n];
+    show(e, "Winter " + winter(at.n), `${d.length} lakes with records\nAverage: ${days(mean(d))} ${mean(d) < 0 ? "less" : "more"} ice than in 1950–79\n${d.filter(v => v < 0).length} lakes had less ice`);
+  } else {
+    const k = L[state.lake], v = k.w[at.n];
+    show(e, `${k.name}, ${winter(at.n)}`, v === null ? "No record" : v === 0 ? "No ice this winter" : `Froze on ${date(v[0])}\nThawed on ${date(v[1])}\n${v[2]} days of ice`);
+  }
+};
+chart.onmouseleave = clear;
+chart.onclick = e => { const at = pointAt(e); if (!at) return; if (at.row !== undefined) return pick(at.row); stop(); state.end = Math.max(WINDOW - 1, at.n); state.story = null; update(); };
+state.lake = find("Lake Mendota");
+update();
+</script>
+</body>
+</html>
